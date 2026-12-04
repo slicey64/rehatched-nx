@@ -161,6 +161,8 @@ endif()
 set(RENUT_SOURCES
     src/main.cpp
     src/rehatched_keys.cpp
+    # Export the loaded title XDBF achievements for PortZone on startup.
+    src/portzone_achievements.cpp
     # DLC packages in the "dlc" folder next to the NRO installed at start (reNut upstream's).
     src/renut_engine/dlc_install.cpp
 	src/renut_engine/FPS.cpp

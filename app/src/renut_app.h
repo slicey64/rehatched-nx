@@ -1,6 +1,7 @@
 #pragma once
 #include "profiler/banjo_pc_profiler.h"
 #include "banjo_pgo.h"
+#include "portzone_achievements.h"
 #include <rex/filesystem.h>
 #include <rex/platform.h>
 #include <rex/rex_app.h>
@@ -205,6 +206,12 @@ public:
 #else
     void StartRenutRenderer() {}
 #endif
+
+    // The XDBF becomes available when LoadXexImage() finishes. Export its localized
+    // achievement catalog alongside ReXGlue's persisted unlock file for PortZone.
+    void OnPostLoadXexImage() override {
+        rehatched::WritePortZoneAchievementNames(runtime());
+    }
 
     void OnPostSetup() override {
         // katamari-nx (2026-10-31): DLC packages in the "dlc" folder next to the NRO / exe installed before the game
