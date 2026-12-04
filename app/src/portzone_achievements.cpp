@@ -89,26 +89,19 @@ bool FileHasContents(const std::filesystem::path& path, const std::string& conte
 
 }  // namespace
 
-void WritePortZoneAchievementNames(rex::Runtime* runtime) {
-  if (!runtime || !runtime->kernel_state() || runtime->user_data_root().empty()) {
-    return;
-  }
-
-  const auto* kernel_state = runtime->kernel_state();
-  const auto db = kernel_state->title_xdbf();
-  if (!db.is_valid()) {
-    REXLOG_WARN("PortZone achievement names: title XDBF is unavailable");
-    return;
-  }
-
+std::string BuildPortZoneAchievementNames(const rex::system::util::XdbfGameData& db,
+                                          uint32_t title_id, std::size_t* achievement_count) {
   const auto achievements = db.GetAchievements();
+  if (achievement_count) {
+    *achievement_count = achievements.size();
+  }
   if (achievements.empty()) {
     // No XACH table: PortZone keeps its own fallback (the unlock count alone)
     // rather than reading a catalog that lists nothing.
-    return;
+    return {};
   }
 
-  std::string contents = fmt::format("title_id = \"{:08X}\"\n\n", kernel_state->title_id());
+  std::string contents = fmt::format("title_id = \"{:08X}\"\n\n", title_id);
   for (const auto& achievement : achievements) {
     contents += fmt::format("[[achievements]]\nid = {}\ngamerscore = {}\nflags = {}\n",
                             static_cast<uint16_t>(achievement.id),
@@ -131,12 +124,15 @@ void WritePortZoneAchievementNames(rex::Runtime* runtime) {
     }
     contents.push_back('\n');
   }
+  return contents;
+}
 
-  const auto directory = runtime->user_data_root() / "achievements";
+bool WritePortZoneAchievementNamesFile(const std::filesystem::path& directory,
+                                       const std::string& contents) {
   const auto path = directory / "names.toml";
   if (FileHasContents(path, contents)) {
     REXLOG_DEBUG("PortZone achievement names: {} is up to date", path.string());
-    return;
+    return true;
   }
 
   std::error_code error;
@@ -144,7 +140,7 @@ void WritePortZoneAchievementNames(rex::Runtime* runtime) {
   if (error) {
     REXLOG_WARN("PortZone achievement names: cannot create {}: {}", directory.string(),
                 error.message());
-    return;
+    return false;
   }
 
   // Written whole, then renamed over the old file: a crash or a power-off mid
@@ -155,14 +151,14 @@ void WritePortZoneAchievementNames(rex::Runtime* runtime) {
     std::ofstream file(temp_path, std::ios::binary | std::ios::trunc);
     if (!file) {
       REXLOG_WARN("PortZone achievement names: cannot write {}", temp_path.string());
-      return;
+      return false;
     }
     file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
     file.close();
     if (!file) {
       REXLOG_WARN("PortZone achievement names: failed writing {}", temp_path.string());
       std::filesystem::remove(temp_path, error);
-      return;
+      return false;
     }
   }
 
@@ -173,11 +169,35 @@ void WritePortZoneAchievementNames(rex::Runtime* runtime) {
     REXLOG_WARN("PortZone achievement names: cannot rename {} to {}: {}", temp_path.string(),
                 path.string(), error.message());
     std::filesystem::remove(temp_path, error);
+    return false;
+  }
+  return true;
+}
+
+void WritePortZoneAchievementNames(rex::Runtime* runtime) {
+  if (!runtime || !runtime->kernel_state() || runtime->user_data_root().empty()) {
     return;
   }
 
-  REXLOG_DEBUG("PortZone achievement names: wrote {} entries to {}", achievements.size(),
-               path.string());
+  const auto* kernel_state = runtime->kernel_state();
+  const auto db = kernel_state->title_xdbf();
+  if (!db.is_valid()) {
+    REXLOG_WARN("PortZone achievement names: title XDBF is unavailable");
+    return;
+  }
+
+  std::size_t achievement_count = 0;
+  const auto contents = BuildPortZoneAchievementNames(db, kernel_state->title_id(),
+                                                      &achievement_count);
+  if (contents.empty()) {
+    return;
+  }
+
+  const auto directory = runtime->user_data_root() / "achievements";
+  if (WritePortZoneAchievementNamesFile(directory, contents)) {
+    REXLOG_DEBUG("PortZone achievement names: {} entries in {}", achievement_count,
+                 (directory / "names.toml").string());
+  }
 }
 
 }  // namespace rehatched
